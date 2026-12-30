@@ -1,5 +1,5 @@
 import { FileUtil } from '@pura/harmony-utils'
-import fs from '@ohos.file.fs';
+import { fileIo as fs } from '@kit.CoreFileKit';
 import axios, { AxiosResponse, FormData } from '@ohos/axios';
 
 interface IRequestParams {
@@ -86,19 +86,20 @@ export class defHttp {
     return res;
   }
 
-  static upload<T>(url: string, files: IKeyVal[], data: Record<string, string>, method = 'POST'): Promise<T | null> {
-    if (files.length == 0) return Promise.resolve(null);
+  static async upload<T>(url: string, files: IKeyVal[], data: Record<string, string>, method = 'POST'): Promise<T | null> {
+    if (files.length == 0) return null;
     const formData = new FormData();
 
-    for (let file of files) {
-        const fileInstance = fs.openSync(file.value, 0o0);
-        const stat = fs.statSync(fileInstance.fd);
-        const fileBuffer = new ArrayBuffer(stat.size);
-        fs.readSync(fileInstance.fd, fileBuffer); // Read data from the stream file in synchronous mode.
-        fs.fsyncSync(fileInstance.fd);
-        fs.closeSync(fileInstance.fd);
-
-        formData.append(file.key, fileBuffer, FileUtil.getFileName(file.value))
+    for (const file of files) {
+      const fileInstance: fs.File = await fs.open(file.value, fs.OpenMode.READ_ONLY);
+      try {
+        const stat: fs.Stat = await fs.stat(fileInstance.fd);
+        const fileBuffer: ArrayBuffer = new ArrayBuffer(stat.size);
+        await fs.read(fileInstance.fd, fileBuffer);
+        formData.append(file.key, fileBuffer, FileUtil.getFileName(file.value));
+      } finally {
+        await fs.close(fileInstance);
+      }
     }
 
     for (let keyVal of Object.entries(data)) {
